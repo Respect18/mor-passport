@@ -1,6 +1,6 @@
 (() => {
 const $ = i => document.getElementById(i), KEY = "mor-passport-v1", N = [1,2,3,4,5,6,7,8];
-let D = { name: "", got: [], done: {}, xp: 0, av: 0, mute: false, mis: {} };
+let D = { name: "", got: [], done: {}, xp: 0, av: 0, mute: false, mis: {}, k: "", when: {}, hard: {}, pay: {}, buy: [] };
 /* vista previa del profesor: con #level-2 se abre ese nivel y no se guarda nada */
 const VER = +(location.hash.match(/^#level-([1-8])$/) || [])[1] || 0;
 if (VER) { D.name = "Preview"; for (let i = 1; i < VER; i++) D.got.push("s" + i); } else try { D = { ...D, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) {}
@@ -15,6 +15,7 @@ const I = {
   ear: '<path d="M4 10v4h4l5 4V6L8 10zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/>', mute: '<path d="M4 10v4h4l5 4V6L8 10zM17 10l4 4M21 10l-4 4"/>',
   boss: '<path d="M4 4l9 9M4 4v4M4 4h4M20 4l-9 9M20 4v4M20 4h-4M6 14l4 4M18 14l-4 4M8 16l-4 4M16 16l4 4"/>',
   film: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/>',
+  coin: '<circle cx="12" cy="12" r="9"/><path d="M8 16V9l4 4 4-4v7"/>',
   ok: '<path d="M5 13l4.500 4.500L19 7.500"/>', lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', heart: '<path d="M12 20C5 15 3 11.500 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500c0 3-2 6.500-9 11.500z"/>'
 };
 /* personajes hechos en Canva: pj-0.webp a pj-5.webp */
@@ -22,7 +23,7 @@ const AV = ["Fox", "Robot", "Ninja", "Alien", "Ghost", "Dragon"];
 const avatar = i => `<img class="pj" src="pj-${AV[i] ? i : 0}.webp" alt="${AV[i] || AV[0]}" width="420" height="420">`;
 /* el jefe tiene tres caras: 0 reta, 1 se ríe, 2 pierde */
 const BOSS = ["The boss", "The boss is laughing", "The boss is dizzy"], jefeImg = i => `<img class="pj" src="boss-${i}.webp" alt="${BOSS[i]}" width="460" height="460">`;
-const LV = [[0, "Rookie"], [80, "Explorer"], [200, "Adventurer"], [380, "Hero"], [600, "Legend"], [900, "Master of English"]];
+const LV = NIVELES;
 const lvl = () => { let i = 0; LV.forEach((l, k) => { if (D.xp >= l[0]) i = k; }); return i; };
 
 /* sonido, voz y confeti */
@@ -59,7 +60,36 @@ function confeti(grande) {
 /* los puntos suben contando */
 function cuenta(el, p) { if (!el) return; const pon = n => el.textContent = `+${n} XP`; if (calm) return pon(p); let k = 0; pon(0); const t = setInterval(() => { if (!el.isConnected) return clearInterval(t); pon(Math.round(p * Math.min(1, ++k / 18))); if (k % 3 === 0) beep([500 + k * 28], .04, "sine"); if (k >= 18) clearInterval(t); }, 45); }
 const heroe = () => `<div class="hero"><i class="disc"></i>${avatar(D.av)}</div>`;
-function gana(k, pts) { const nuevo = !D.done[k], p = nuevo ? pts : 5, l = lvl(); D.done[k] = 1; D.xp += p; save(); draw(); return { p, sube: lvl() > l }; }
+/* avance para el profesor: puntos, códigos, juegos y palabras que costaron. Nunca el nombre ni los textos. */
+const resumen = () => ({ xp: D.xp, av: D.av, got: D.got.slice(0, 16), done: Object.keys(D.done), when: D.when, hard: D.hard, pay: D.pay, buy: D.buy });
+const manda = d => fetch(SYNC, { method: "POST", body: JSON.stringify({ k: d.k, d: d.d }), keepalive: true });
+let espera = 0;
+function envia(ya) { if (!SYNC || !D.k || VER) return; D.pend = 1; save(); clearTimeout(espera); espera = setTimeout(async () => { const antes = JSON.stringify(resumen()); try { const r = await manda({ k: D.k, d: resumen() }); if (r.ok && antes === JSON.stringify(resumen())) { D.pend = 0; save(); } } catch (e) {} }, ya ? 0 : 1500); }
+const pendiente = () => { if (D.pend) envia(true); };
+addEventListener("online", pendiente); document.addEventListener("visibilitychange", pendiente);
+const falla = w => { w = w.toLowerCase().replace(/[^a-z' ]/g, "").trim().slice(0, 30); if (w) { D.hard[w] = Math.min(999, (D.hard[w] || 0) + 1); save(); } };
+/* une este celular con la página de Mor y recupera lo guardado */
+async function conecta(c) {
+  const r = await manda({ k: c, d: null }); if (r.status === 403) return false; if (!r.ok) throw Error(r.status);
+  const s = (await r.json()).saved; D.k = c;
+  if (s) { D.xp = Math.max(D.xp, s.xp); if (!D.name) D.av = s.av; D.got = [...new Set([...D.got, ...s.got])]; s.done.forEach(k => D.done[k] = 1); D.when = { ...s.when, ...D.when }; for (const w in s.hard) D.hard[w] = Math.max(D.hard[w] || 0, s.hard[w]);
+    D.pay = { ...s.pay, ...D.pay }; D.buy = [...D.buy, ...(s.buy || []).filter(x => !D.buy.some(y => y.t === x.t))].sort((a, b) => a.t - b.t); }
+  save(); draw(); envia(true); return true;
+}
+function gana(k, pts) { const nuevo = !D.done[k], p = nuevo ? pts : 5, l = lvl(); D.done[k] = 1; D.when[k] = Date.now(); D.xp += p; save(); draw(); envia(); return { p, sube: lvl() > l }; }
+
+/* Mor Dollars: se ganan en clase (llegan con el código de la clase) y se gastan en la tienda. Los puntos XP son de los juegos y solo suben de nivel. */
+const PREMIOS = [[10, "Choose the game", I.boss], [20, "Choose the song", I.ear], [30, "A class with no homework", I.film]], PAGO = ["Voice mission", "Entry challenge", "Homework", "Class game"];
+const suma = p => [...p].reduce((a, x) => a + +x, 0), saldo = () => Object.values(D.pay).reduce((a, p) => a + suma(p), 0) - D.buy.reduce((a, x) => a + x.p, 0);
+function tienda() {
+  const b = saldo(), nx = PREMIOS.find(p => p[0] > b), cl = Object.keys(D.pay).sort();
+  hoja("Mor Shop", "Win Mor Dollars in class. Spend them here.", `<div class="cash"><span>${ico(I.coin)}</span><b>${b}</b><small>Mor Dollars</small></div>${nx ? `<div class="xp"><i style="width:${b / nx[0] * 100}%"></i></div><p class="mu">${nx[0] - b} more to get “${nx[1]}”</p>` : ""}<div class="ac sho">${PREMIOS.map(([p, t, i], k) => `<button data-k="${k}" ${b < p ? "disabled" : ""}><span class="ic ${["c", "", "l"][k]}">${ico(b < p ? I.lock : i)}</span><span><b>${t}</b><small>${p} Mor Dollars</small></span></button>`).join("")}</div>
+  <details class="tip"${cl.length ? "" : " open"}><summary>How to win: up to 10 every class</summary><div class="lk"><span>Voice mission</span><span><b>3</b></span><span>Entry challenge</span><span>up to <b>3</b></span><span>Homework</span><span><b>1</b></span><span>Class game</span><span><b>3</b> if you win, <b>1</b> if you play</span></div></details>${cl.length ? `<details class="tip"><summary>My history</summary><div class="lk">${cl.map(n => `<span>Class ${n}</span><span><b>+${suma(D.pay[n])}</b></span>`).join("")}${D.buy.map(x => `<span>${PREMIOS.find(p => p[0] === x.p)[1]}</span><span><b>-${x.p}</b></span>`).join("")}</div></details>` : ""}`); salir();
+  ov.querySelector(".sho").onclick = e => { const c = e.target.closest("[data-k]"); if (!c) return; const [p, t] = PREMIOS[c.dataset.k];
+    hoja(t, `Use ${p} of your ${b} Mor Dollars?`, `<div class="op"><button class="btn y big">Yes, I want it</button><button class="btn w big">Not now</button></div>`); salir(tienda);
+    const [si, no] = ov.querySelectorAll(".btn"); no.onclick = tienda; si.onclick = () => { if (saldo() < p) return tienda(); D.buy.push({ p, t: Date.now() }); save(); draw(); envia(); win();
+      juego(`<div class="end">${heroe()}<h2>${t}!</h2><p>It's yours. Tell Mor in your next class.</p><div class="gain">${saldo()} left</div><button class="btn y big">Continue</button></div>`); ov.querySelector(".btn").onclick = cerrar; confeti(true); }; };
+}
 
 /* mapa */
 let recien = false;
@@ -68,7 +98,8 @@ function draw() {
   $("me").innerHTML = avatar(D.av); $("hn").textContent = D.name || "Tap to add your name";
   const l = lvl(), a = LV[l][0], b = LV[l + 1] ? LV[l + 1][0] : a;
   $("xb").style.width = (b > a ? (D.xp - a) / (b - a) * 100 : 100) + "%";
-  $("lv").textContent = `${LV[l][1]} · ${D.xp} XP` + (b > a ? ` · next: ${b}` : "");
+  $("lv").textContent = `${LV[l][1]} · ${D.xp}${b > a ? "/" + b : ""} XP`;
+  $("wal").innerHTML = ico(I.coin) + `<b>${saldo()}</b>`; $("wal").setAttribute("aria-label", `Mor Shop: ${saldo()} Mor Dollars`);
   $("snd").innerHTML = ico(D.mute ? I.mute : I.ear); $("snd").setAttribute("aria-label", D.mute ? "Turn sound on" : "Turn sound off");
   const m = $("map"), nx = next(), y = i => 70 + i * ST;
   m.style.height = y(8) + 60 + "px";
@@ -120,7 +151,7 @@ function parejas(n) {
     if (!sel || sel.dataset.l === c.dataset.l) { if (sel) sel.classList.remove("sel"); sel = c; c.classList.add("sel"); return; }
     const p = sel; sel = null; p.classList.remove("sel");
     if (p.dataset.w === c.dataset.w) { good(); ok++; gota(p, 9); gota(c, 9); [p, c].forEach(x => { x.classList.add("ok"); x.disabled = true; }); fb.textContent = ["Nice!", "Great!", "Perfect!", "You're on fire!"][ok - 1]; pon((r * 4 + ok) / w.length); if (ok === 4) setTimeout(() => { if (!mt.isConnected) return; if (++r * 4 < w.length) { fb.textContent = "Round " + (r + 1); ronda(); } else premio(n, "m", 20, "All pairs found!", err ? "Play again and try with no mistakes." : "No mistakes. Amazing!"); }, 550); }
-    else { bad(); err++; fb.textContent = "Not a pair. Try again."; [p, c].forEach(x => { x.classList.add("bad"); setTimeout(() => x.classList.remove("bad"), 420); }); }
+    else { bad(); err++; falla(w[(p.dataset.l === "en" ? p : c).dataset.w][0]); fb.textContent = "Not a pair. Try again."; [p, c].forEach(x => { x.classList.add("bad"); setTimeout(() => x.classList.remove("bad"), 420); }); }
   };
   ronda();
 }
@@ -131,7 +162,7 @@ function oido(n) {
   const op = ov.querySelector(".op"), fb = ov.querySelector(".fb");
   const pide = () => { const w = q[i]; op.innerHTML = mix([w, ...mix(W.filter(x => x !== w)).slice(0, 3)]).map(x => `<button class="cd" data-k="${x === w ? 1 : 0}">${x[1]}</button>`).join(""); say(w[0]); };
   ov.querySelector(".spk").onclick = () => say(q[i][0]);
-  op.onclick = e => { const c = e.target.closest(".cd"); if (!c || op.dataset.w) return; if (c.dataset.k === "0") { bad(); c.classList.add("bad"); c.disabled = true; fb.textContent = "Listen again."; say(q[i][0]); return; }
+  op.onclick = e => { const c = e.target.closest(".cd"); if (!c || op.dataset.w) return; if (c.dataset.k === "0") { bad(); falla(q[i][0]); c.classList.add("bad"); c.disabled = true; fb.textContent = "Listen again."; say(q[i][0]); return; }
     good(); gota(c); c.classList.add("ok"); fb.textContent = q[i][0]; op.dataset.w = 1; pon((i + 1) / q.length); setTimeout(() => { if (!op.isConnected) return; delete op.dataset.w; fb.textContent = ""; if (++i < q.length) pide(); else premio(n, "l", 20, "Super ears!", "You understand English with no text."); }, 800); };
   pide();
 }
@@ -146,7 +177,7 @@ function jefe(n) {
   const vida = () => { H.setAttribute("aria-label", hp + " hearts"); H.innerHTML = [0, 1, 2].map(k => `<svg viewBox="0 0 24 24" fill="${k < hp ? "#ff6a4d" : "none"}" stroke="#ff6a4d" stroke-width="2">${I.heart}</svg>`).join(""); };
   const pide = () => { cara(0); ov.querySelector(".s").textContent = Q[i][0]; op.innerHTML = Q[i][1].map((o, j) => `<button class="cd" data-j="${j}">${o}</button>`).join(""); };
   op.onclick = e => { const b = e.target.closest(".cd"); if (!b || op.dataset.w) return; const si = +b.dataset.j === Q[i][2]; op.dataset.w = 1;
-    b.classList.add(si ? "ok" : "bad"); if (si) { good(); mov(yo, "atk2"); cara(2); mov(el, i + 1 < Q.length ? "hit" : "ko"); gota(el, 18); fb.textContent = ["Hit!", "Boom!", "Critical hit!"][i % 3]; } else { bad(); hp--; vida(); cara(1); mov(el, "atk"); mov(yo, "hit"); H.children[hp].classList.add("rota"); op.children[Q[i][2]].classList.add("ok"); fb.textContent = "The answer is “" + Q[i][1][Q[i][2]] + "”."; }
+    b.classList.add(si ? "ok" : "bad"); if (si) { good(); mov(yo, "atk2"); cara(2); mov(el, i + 1 < Q.length ? "hit" : "ko"); gota(el, 18); fb.textContent = ["Hit!", "Boom!", "Critical hit!"][i % 3]; } else { bad(); falla(Q[i][1][Q[i][2]]); hp--; vida(); cara(1); mov(el, "atk"); mov(yo, "hit"); H.children[hp].classList.add("rota"); op.children[Q[i][2]].classList.add("ok"); fb.textContent = "The answer is “" + Q[i][1][Q[i][2]] + "”."; }
     pon((i + 1) / Q.length);
     setTimeout(() => { if (!op.isConnected) return; delete op.dataset.w; fb.textContent = "";
       if (!hp) { juego(`<div class="end"><div style="width:230px">${jefeImg(1)}</div><h2>The boss wins… today</h2><p>You got ${i - 2} right. Try again!</p><button class="btn y big" id="r1">Try again</button><button class="btn w big" id="r2">Practise the words first</button></div>`); $("r1").onclick = () => jefe(n); $("r2").onclick = () => parejas(n); return; }
@@ -178,19 +209,32 @@ function ensaya(n, L) {
   hoja("Your 20 seconds", "Read it aloud. Then record it.", `<div class="say">${L.map(esc).join("<br>")}</div><div class="clk" role="timer">20</div><div class="op"><button class="btn w big" id="t1">Start the timer</button><button class="btn y big" id="t2">I sent my voice note!</button></div><p style="margin-top:16px;color:var(--mu)">Open the WhatsApp group, hold the microphone and read your text. Mistakes are OK!</p>`);
   salir(() => { clearInterval(fin); mision(n); });
   $("t1").onclick = () => { clearInterval(fin); let s = 20; const k = ov.querySelector(".clk"); k.textContent = s; fin = setInterval(() => { k.textContent = --s; if (s <= 0) { clearInterval(fin); k.textContent = "Time!"; win(); } }, 1000); };
-  $("t2").onclick = () => { clearInterval(fin); premio(n, "v", 20, "Mission sent!", "Mor gives you 3 Mor Dollars in class."); };
+  $("t2").onclick = () => { clearInterval(fin); premio(n, "v", 20, "Mission sent!", "You get 3 Mor Dollars with your class code."); };
 }
 /* códigos */
 const huella = t => { let x = 2166136261; for (const c of new TextEncoder().encode(t)) x = Math.imul(x ^ c, 16777619) >>> 0; return x; };
 function codigo() {
-  hoja("Secret code", "Mor gives you a code at the end of the class.", `<form><input class="in" aria-label="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE"><p class="er" role="status"></p><button class="btn y big">Unlock</button></form>`); salir();
+  hoja("Secret code", "Mor gives you a code at the end of the class. Write the word and the numbers.", `<form><input class="in" aria-label="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE"><p class="er" role="status"></p><button class="btn y big">Unlock</button></form>`); salir();
   const f = ov.querySelector("form"), i = f.querySelector("input"), er = f.querySelector(".er"); i.focus();
-  f.onsubmit = e => { e.preventDefault(); const c = i.value.toUpperCase().replace(/[^A-Z]/g, ""); let k = null;
+  f.onsubmit = e => { e.preventDefault(); const c = i.value.toUpperCase().replace(/[^A-Z]/g, ""), g = i.value.replace(/\D/g, ""); let k = null;
     for (const a of ["s", "t"]) for (const n of N) if (HUELLAS[huella("mor" + a + n + c)] === a + n) k = a + n;
-    if (!c) er.textContent = "Write your code first."; else if (!k) { bad(); er.textContent = "That code doesn't work. Check the letters."; } else if (has(k)) er.textContent = "You already have this one."; else {
-      const l = lvl(), s = k[0] === "s", n = +k[1]; D.got.push(k); D.xp += s ? 50 : 30; save(); draw(); win(); const todo = s && N.every(j => has("s" + j));
+    /* código de clase: palabra del sello + 4 números de Mor Dollars + 1 de control (los arma puntos.js en la página del profesor) */
+    if (k && g) { const n = k[1], p = g.slice(0, 4); if (k[0] !== "s" || n < 2 || !/^[03][0-3][01][013]\d$/.test(g) || huella("pay" + n + p) % 10 !== +g[4]) { bad(); er.textContent = "The word is right. Check the numbers."; return; } if (!has(k) || D.pay[n] !== p) return clase(+n, p); }
+    if (!c) er.textContent = "Write your code first."; else if (!k && SYNC && !VER && c.length >= 12) {
+      er.textContent = "Connecting…"; conecta(c).then(ok => { if (!er.isConnected) return; if (!ok) { bad(); er.textContent = "That code doesn't work. Check the letters."; return; } win();
+        juego(`<div class="end">${heroe()}<h2>Connected!</h2><p>Mor can see your points, stamps and games. Not your name or your texts.</p><button class="btn y big">Continue</button></div>`); ov.querySelector(".btn").onclick = () => { cerrar(); aNivel(); }; confeti();
+      }).catch(() => { if (er.isConnected) er.textContent = "No internet. Try again in a moment."; });
+    } else if (!k) { bad(); er.textContent = "That code doesn't work. Check the letters."; } else if (has(k)) er.textContent = "You already have this one."; else {
+      const l = lvl(), s = k[0] === "s", n = +k[1]; D.got.push(k); D.when[k] = Date.now(); D.xp += s ? 50 : 30; save(); draw(); envia(); win(); const todo = s && N.every(j => has("s" + j));
       juego(`<div class="end"><div class="hero sv">${s ? SELLO(todo ? 9 : n, "p") : '<svg viewBox="0 0 24 24" fill="#ffd23f"><path d="M12 2l2.900 6.600 7.100.6-5.400 4.700 1.600 7-6.200-3.700-6.200 3.700 1.600-7L2 9.200l7.100-.6z"/></svg>'}</div><h2>${todo ? "Mission complete!" : s ? `Class ${n} stamped!` : "Homework star!"}</h2><p>${todo ? "You have all 8 stamps." : s ? (n < 8 ? `Level ${n + 1} is open.` : "Great work!") : `Thanks for your homework of class ${n}.`}</p><div class="gain">+${s ? 50 : 30} XP</div>${lvl() > l ? `<div class="sube">Level up! You are ${LV[lvl()][1]}</div>` : ""}<button class="btn y big">Continue</button></div>`);
       ov.querySelector(".btn").onclick = () => { recien = s; draw(); cerrar(); aNivel(); }; ov.querySelector(".gm").classList.add("temb"); cuenta(ov.querySelector(".gain"), s ? 50 : 30); setTimeout(() => confeti(s), calm ? 0 : 500); } };
+}
+/* sello, estrella de la tarea anterior y Mor Dollars, todo con un solo código */
+function clase(n, p) {
+  const l = lvl(), antes = saldo(); let x = 0; const da = (k, v) => { if (!has(k)) { D.got.push(k); D.when[k] = Date.now(); D.xp += v; x += v; } };
+  const nuevo = !has("s" + n); da("s" + n, 50); if (p[2] === "1") da("t" + (n - 1), 30); D.pay[n] = p; save(); draw(); envia(); win(); const todo = N.every(j => has("s" + j));
+  juego(`<div class="end"><div class="hero sv">${SELLO(todo ? 9 : n, "p")}</div><h2>${todo ? "Mission complete!" : `Class ${n} stamped!`}</h2><div class="pay">${[...p].map((v, i) => `<span class="${v > 0 ? "si" : ""}">${PAGO[i]}<b>+${v}</b></span>`).join("")}</div><div class="gain">${saldo()} Mor Dollars</div><p>${[x ? `+${x} XP` : "", p[2] === "1" ? "homework star" : "", nuevo && n < 8 ? `level ${n + 1} is open` : ""].filter(Boolean).join(" · ")}</p>${lvl() > l ? `<div class="sube">Level up! You are ${LV[lvl()][1]}</div>` : ""}<button class="btn y big">Continue</button></div>`);
+  ov.querySelector(".btn").onclick = () => { recien = nuevo; draw(); cerrar(); aNivel(); }; ov.querySelector(".gm").classList.add("temb"); const g = ov.querySelector(".gain"), z = saldo(); if (!calm && z > antes) { let i = antes; g.textContent = `${i} Mor Dollars`; const t = setInterval(() => { if (!g.isConnected) return clearInterval(t); g.textContent = `${++i} Mor Dollars`; beep([600 + i * 20], .05, "sine"); if (i >= z) clearInterval(t); }, 110); } setTimeout(() => confeti(true), calm ? 0 : 500);
 }
 /* jugador */
 function jugador() {
@@ -210,7 +254,7 @@ async function tarjeta() {
     const F = (z, r = 600) => `${r} ${z}px Fredoka,sans-serif`, tx = (q, X, Y, f, k, al = "left", m) => { x.font = f; x.fillStyle = k; x.textAlign = al; x.fillText(q, X, Y, m); };
     const caja = (X, Y, w, h, r, k) => { x.fillStyle = k; x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.fill(); };
     caja(60, 60, 220, 220, 48, "#b6f03c"); x.drawImage(A, 68, 72, 208, 208);
-    tx("ENGLISH PASSPORT", 316, 116, F(36), "#b6f03c"); tx(D.name || "Player 1", 316, 196, F(76), "#fff", "left", 700); tx(`${LV[lvl()][1]} · ${D.xp} XP`, 316, 254, F(38), "#e0d6ff");
+    tx("ENGLISH PASSPORT", 316, 116, F(36), "#b6f03c"); tx(D.name || "Player 1", 316, 196, F(76), "#fff", "left", 700); tx(`${LV[lvl()][1]} · ${D.xp} XP · ${saldo()} Mor Dollars`, 316, 254, F(38), "#e0d6ff", "left", 700);
     N.forEach((n, i) => { const X = 60 + i % 4 * 245, Y = 340 + (i / 4 | 0) * 250; if (has("s" + n)) x.drawImage(T, i * 360, 0, 360, 360, X, Y, 225, 225); else { x.setLineDash([16, 13]); x.lineWidth = 6; x.strokeStyle = "#b9a3f5"; x.beginPath(); x.arc(X + 112, Y + 112, 104, 0, 7); x.stroke(); x.setLineDash([]); tx(n, X + 112, Y + 136, F(68), "#b9a3f5", "center"); } });
     [[s + "/8", "stamps"], [t, t === 1 ? "homework star" : "homework stars"], [w, "words learned"]].forEach(([a, b], i) => { const X = 60 + i * 326; caja(X, 880, 308, 200, 32, "#ffffff1f"); tx(a, X + 154, 980, F(88), "#b6f03c", "center"); tx(b, X + 154, 1044, F(34, 500), "#fff", "center", 290); });
     x.drawImage(L, 340, 1140, 400, 400 * L.height / L.width);
@@ -222,8 +266,8 @@ async function tarjeta() {
 const aNivel = () => { const b = document.querySelector(".nd.now"); if (b) b.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" }); };
 const con = f => e => { volver = e.currentTarget; f(e); };
 $("map").onclick = e => { const b = e.target.closest(".nd"); if (b) { volver = null; beep([500], .05); nivel(+b.dataset.n); } };
-$("bCode").onclick = con(codigo); $("bShare").onclick = con(tarjeta); $("me").onclick = con(jugador); $("hn").onclick = jugador;
+$("bCode").onclick = con(codigo); $("bShare").onclick = con(tarjeta); $("wal").onclick = con(tienda); $("me").onclick = con(jugador); $("hn").onclick = jugador;
 $("snd").onclick = () => { D.mute = !D.mute; save(); draw(); good(); };
-draw(); if (VER) { document.body.insertAdjacentHTML("beforeend", '<div class="demo">Teacher preview: nothing is saved</div>'); nivel(VER); } else if (!D.name) jugador(); else aNivel();
+pendiente(); draw(); if (VER) { document.body.insertAdjacentHTML("beforeend", '<div class="demo">Teacher preview: nothing is saved</div>'); nivel(VER); } else if (!D.name) jugador(); else aNivel();
 if ("serviceWorker" in navigator && !VER && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

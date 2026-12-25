@@ -1,5 +1,9 @@
 /* Contenido de cada nivel. Para abrir una clase nueva, completa su objeto (la 4 en adelante solo tiene título).
    quiz: [oración, opciones, posición de la correcta]. drama: [personaje, texto]; "" es narración. */
+/* niveles por puntos: los usan la app y la página del profesor */
+window.NIVELES=[[0,"Rookie"],[80,"Explorer"],[200,"Adventurer"],[380,"Hero"],[600,"Legend"],[900,"Master of English"]];
+/* dirección que recibe el avance; vacía = la app no envía nada */
+window.SYNC="https://mor-passport-sync.higgsfield.app/api/sync";
 window.CLASES=[
 {n:1,t:"Welcome aboard",
  words:[["friend","amigo, amiga"],["song","canción"],["sea","mar"],["shoulder","hombro"],["sleep","dormir"],["cry","llorar"],["sing","cantar"],["name","nombre"]],
