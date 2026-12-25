@@ -1,5 +1,5 @@
 /* Funciona sin internet: primero la red y, si falla, la copia guardada */
-const C = "mor-v1", F = ["./", "app.css", "app.js", "sellos.js", "codigos.js", "clases.js", "logo-blanco.svg", "manifest.webmanifest", "icon-192.png"];
+const C = "mor-v2", F = ["./", "app.css", "app.js", "sellos.js", "codigos.js", "clases.js", "logo-blanco.svg", "manifest.webmanifest", "icon-192.png", "sellos.png"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(F))); });
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x)))).then(() => clients.claim())));
 self.addEventListener("fetch", e => {

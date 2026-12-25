@@ -1,81 +1,206 @@
 (() => {
-const $ = i => document.getElementById(i), KEY = "mor-passport-v1";
-let D = { name: "", got: [] };
+const $ = i => document.getElementById(i), KEY = "mor-passport-v1", N = [1,2,3,4,5,6,7,8];
+let D = { name: "", got: [], done: {}, xp: 0, av: 0, mute: false, mis: {} };
 try { D = { ...D, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} };
-const has = k => D.got.includes(k);
-const huella = t => { let x = 2166136261; for (const c of new TextEncoder().encode(t)) x = Math.imul(x ^ c, 16777619) >>> 0; return x; };
-const star = on => `<svg viewBox="0 0 24 24" role="img" aria-label="${on ? "Homework star" : "No star yet"}"><path d="M12 2l2.900 6.600 7.100.6-5.400 4.700 1.600 7-6.200-3.700-6.200 3.700 1.600-7L2 9.200l7.100-.6z" fill="${on ? "#F5B323" : "none"}" stroke="${on ? "#0E7C6B" : "#9dbdb6"}" stroke-width="1.500" stroke-linejoin="round"/></svg>`;
+const has = k => D.got.includes(k), esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const mix = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const cls = n => CLASES[n - 1], calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const next = () => N.find(i => !has("s" + i)) || 9;
+const ico = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I = {
+  pair: '<rect x="3" y="4" width="8" height="10" rx="2"/><rect x="13" y="10" width="8" height="10" rx="2"/><path d="M15 5h3a1.500 1.500 0 0 1 1.500 1.500V7M9 19H6a1.500 1.500 0 0 1-1.500-1.500V17"/>',
+  ear: '<path d="M4 10v4h4l5 4V6L8 10zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/>', mute: '<path d="M4 10v4h4l5 4V6L8 10zM17 10l4 4M21 10l-4 4"/>',
+  boss: '<path d="M4 4l9 9M4 4v4M4 4h4M20 4l-9 9M20 4v4M20 4h-4M6 14l4 4M18 14l-4 4M8 16l-4 4M16 16l4 4"/>',
+  film: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', heart: '<path d="M12 20C5 15 3 11.500 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500c0 3-2 6.500-9 11.500z"/>'
+};
+/* jugadores en cuadritos: media cara de 4x8 que se refleja */
+const AV = [["Fox", { o: "#f07f2e", w: "#fff3e0", k: "#26323a" }, ["o...", "oo..", "oooo", "okoo", "oooo", "wwoo", ".wwk", "..ww"]],
+["Robot", { g: "#8fa9b5", d: "#4b6572", c: "#29d3c2", r: "#ff6b6b" }, ["...r", ".ggg", "gggg", "gccg", "gccg", "gggg", "gddd", ".ggg"]],
+["Ninja", { b: "#2b3a67", s: "#f3c79a", k: "#1a2030", r: "#ff6b6b" }, ["..bb", ".bbb", "rrrr", "bsss", "bsks", "bbbb", ".bbb", "..bb"]],
+["Alien", { v: "#7bd64a", d: "#4c9b26", k: "#17271a" }, ["v...", ".v..", ".vvv", "vvvv", "vkkv", "vvkv", ".vvd", "..vv"]],
+["Ghost", { w: "#e9e4ff", l: "#b9aef0", k: "#34305c" }, ["..ww", ".www", "wwww", "wkkw", "wkkw", "wwww", "wwwl", "w.w."]],
+["Dragon", { p: "#c9437e", y: "#ffc331", k: "#2d0f1e", d: "#8c2554" }, ["y...", "yp..", ".ppp", "pppp", "pkpp", "pppp", ".pdp", "..pp"]]];
+const avatar = i => { const [n, c, r] = AV[i] || AV[0]; let s = ""; r.forEach((l, y) => [...l].forEach((h, x) => { if (h !== ".") s += `<path fill="${c[h]}" d="M${x} ${y}h1.030v1.030h-1.030zM${7 - x} ${y}h1.030v1.030h-1.030z"/>`; })); return `<svg viewBox="0 0 8.030 8.030" role="img" aria-label="${n}">${s}</svg>`; };
+const LV = [[0, "Rookie"], [80, "Explorer"], [200, "Adventurer"], [380, "Hero"], [600, "Legend"], [900, "Master of English"]];
+const lvl = () => { let i = 0; LV.forEach((l, k) => { if (D.xp >= l[0]) i = k; }); return i; };
 
+/* sonido, voz y confeti */
+let ac = null;
+const beep = (fs, d = .09, type = "triangle") => { if (D.mute) return; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); fs.forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * d; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(.13, t); g.gain.exponentialRampToValueAtTime(.001, t + d * 1.8); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d * 2); }); } catch (e) {} };
+const good = () => beep([660, 880]), bad = () => { beep([220, 170], .11, "square"); if (navigator.vibrate) navigator.vibrate(60); }, win = () => beep([523, 659, 784, 1047], .11);
+const voz = !!window.speechSynthesis;
+const say = t => { if (!voz) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "en-US"; u.rate = .85; speechSynthesis.speak(u); };
+let tk = 0;
+function confeti() {
+  if (calm) return; const yo = ++tk; const c = $("fx"), x = c.getContext("2d"), W = c.width = innerWidth, H = c.height = innerHeight, C = ["#ffc331", "#17a589", "#ff6b6b", "#7fd8ff", "#fff"];
+  const P = Array.from({ length: 90 }, (_, i) => ({ x: W / 2, y: H * .4, a: (Math.random() - .5) * 14, b: -Math.random() * 15 - 3, s: 7 + Math.random() * 9, c: C[i % 5] }));
+  let k = 0; (function f() { x.clearRect(0, 0, W, H); if (++k > 110 || yo !== tk) return; P.forEach(p => { p.x += p.a; p.y += p.b; p.b += .5; x.fillStyle = p.c; x.fillRect(p.x, p.y, p.s, p.s); }); requestAnimationFrame(f); })();
+}
+function gana(k, pts) { const nuevo = !D.done[k], p = nuevo ? pts : 5, l = lvl(); D.done[k] = 1; D.xp += p; save(); draw(); return { p, sube: lvl() > l }; }
+
+const osc = h => "#" + [1, 3, 5].map(i => Math.round(parseInt(h.slice(i, i + 2), 16) * .6).toString(16).padStart(2, "0")).join("");
+/* mapa */
+const PX = [50, 76, 62, 30, 24, 50, 76, 50], ST = 190;
 function draw() {
-  const n = [1,2,3,4,5,6,7,8].filter(i => has("s" + i)).length, t = D.got.filter(k => k[0] === "t").length;
-  $("pb").style.width = n / 8 * 100 + "%";
-  $("cnt").textContent = `${n} of 8 stamps · ${t} ${t === 1 ? "star" : "stars"}`;
-  $("grid").innerHTML = [1,2,3,4,5,6,7,8].map(i => `<div class="v ${has("s" + i) ? "on" : ""}"><div class="c">${has("s" + i) ? SELLO(i, "g" + i) : `<div class="no">${i}</div>`}</div><p>Class ${i} ${star(has("t" + i))}</p></div>`).join("")
-    + `<div class="v fin ${n === 8 ? "on" : ""}"><div class="c">${n === 8 ? SELLO(9, "g9") : '<div class="no">?</div>'}</div><p>${n === 8 ? "Mission complete!" : "Final Challenge"}</p></div>`;
+  $("me").innerHTML = avatar(D.av); $("hn").textContent = D.name || "Tap to add your name";
+  const l = lvl(), a = LV[l][0], b = LV[l + 1] ? LV[l + 1][0] : a;
+  $("xb").style.width = (b > a ? (D.xp - a) / (b - a) * 100 : 100) + "%";
+  $("lv").textContent = `${LV[l][1]} · ${D.xp} XP` + (b > a ? ` · next: ${b}` : "");
+  $("snd").innerHTML = ico(D.mute ? I.mute : I.ear); $("snd").setAttribute("aria-label", D.mute ? "Turn sound on" : "Turn sound off");
+  const m = $("map"), nx = next(), y = i => 70 + i * ST;
+  m.style.height = y(8) + 60 + "px";
+  let way = `M50 ${y(0)}`; for (let i = 1; i < 8; i++) way += ` C${PX[i - 1]} ${y(i) - 60} ${PX[i]} ${y(i - 1) + 60} ${PX[i]} ${y(i)}`;
+  let s = `<svg class="way" viewBox="0 0 100 ${y(8) + 60}" preserveAspectRatio="none"><path d="${way}" transform="translate(0 42)" fill="none" stroke="#ffffff2e" stroke-width="16" stroke-linecap="round" stroke-dasharray="1 30" vector-effect="non-scaling-stroke"/></svg>`;
+  for (let i = 0; i < 26; i++) s += `<i class="px" style="left:${(i * 37 + 9) % 97}%;top:${i * 61 + 12}px;width:${3 + i % 3 * 2}px;height:${3 + i % 3 * 2}px;opacity:${.15 + i % 4 * .1}"></i>`;
+  N.forEach((n, i) => {
+    const S = SELLOS[i], c = cls(n), on = has("s" + n), abierto = (on || n <= nx) && c.words, now = n === nx;
+    const pips = c.words && (on || now) ? `<span class="pips">${["m", "l", "b", "e"].map(k => `<i class="${D.done[k + n] ? "on" : ""}"></i>`).join("")}</span>` : "";
+    s += `<button class="nd ${on || abierto ? "" : "off"} ${now ? "now" : ""}" data-n="${n}" style="left:${PX[i]}%;top:${y(i)}px">${now ? `<span class="tag">${c.words ? "Play!" : "Next"}</span>` : ""}<span class="bl" style="--c:${S[2]};--d:${osc(S[2])}">${on || abierto ? ico(S[3]) : ico(I.lock)}${on ? `<span class="st">${SELLO(n, "m" + n)}</span>` : ""}</span><span class="cap">Class ${n}<small>${c.t}</small></span>${pips}</button>`;
+  });
+  m.innerHTML = s;
 }
-function pop(svg, t, p) { $("popS").innerHTML = svg; $("popT").textContent = t; $("popP").textContent = p; $("pop").hidden = false; $("popB").focus(); }
-const close = () => { $("pop").hidden = true; $("cd").focus({ preventScroll: true }); };
-$("popB").onclick = close;
-addEventListener("keydown", e => { if (e.key === "Escape" && !$("pop").hidden) close(); });
+const ov = $("ov");
+let fin = null, volver = null;
+function abrir(h, c = "") { tk++; ov.className = c; ov.innerHTML = h; ov.hidden = false; ov.scrollTop = 0; document.body.style.overflow = "hidden"; const b = ov.querySelector("button,input"); if (b) b.focus({ preventScroll: true }); }
+function cerrar() { clearInterval(fin); if (voz) speechSynthesis.cancel(); ov.hidden = true; ov.innerHTML = ""; document.body.style.overflow = ""; if (volver) volver.focus({ preventScroll: true }); }
+const salir = f => ov.querySelectorAll(".x").forEach(b => b.onclick = f || cerrar);
+const hoja = (t, p, b) => abrir(`<div class="sh" role="dialog" aria-modal="true" aria-label="${t}"><div class="hd"><div><h2>${t}</h2>${p ? `<p>${p}</p>` : ""}</div><button class="x" aria-label="Close">✕</button></div>${b}</div>`);
+ov.onclick = e => { if (e.target === ov && !ov.classList.contains("full")) cerrar(); };
+addEventListener("keydown", e => { if (e.key === "Escape" && !ov.hidden) cerrar(); });
 
-$("nm").value = D.name;
-$("nm").oninput = e => { D.name = e.target.value.trim(); save(); };
-$("cf").onsubmit = e => {
-  e.preventDefault();
-  const c = $("cd").value.toUpperCase().replace(/[^A-Z]/g, "");
-  if (!c) { $("cm").textContent = "Write your code first."; return; }
-  let k = null;
-  for (const a of ["s", "t"]) for (let i = 1; i < 9; i++) if (HUELLAS[huella("mor" + a + i + c)] === a + i) k = a + i;
-  if (!k) { $("cm").textContent = "That code doesn't work. Check the letters."; return; }
-  $("cd").value = "";
-  if (has(k)) { $("cm").textContent = "You already have this one."; return; }
-  $("cm").textContent = ""; D.got.push(k); save(); draw();
-  const i = k[1], all = [1,2,3,4,5,6,7,8].every(j => has("s" + j));
-  if (k[0] === "t") pop(star(true), `Star for class ${i}!`, "Thanks for your homework.");
-  else if (all) pop(SELLO(9, "p"), "Mission complete!", "You have all 8 stamps.");
-  else pop(SELLO(+i, "p"), `Class ${i} stamped!`, "Good job. See you in the next class.");
-};
-
-const say = t => {
-  if (!window.speechSynthesis) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(t); u.lang = "en-US"; u.rate = .85; speechSynthesis.speak(u);
-};
-let cur = null;
-function lesson(n) {
-  cur = n; const c = CLASES.find(c => c.n === n);
-  $("pick").innerHTML = CLASES.map(x => `<button data-n="${x.n}" aria-pressed="${x.n === n}">Class ${x.n}</button>`).join("");
-  $("les").innerHTML = `<h2>${c.t}</h2><h3>1 · Learn the words</h3><p>Tap to listen. Tap again to see it in Spanish.</p><div class="wd">${c.words.map((w, i) => `<button data-w="${i}">${w[0]}</button>`).join("")}</div>
-<h3>2 · Look at the pattern</h3><div class="lk">${c.look.map(l => `<span>${l[0]}</span><span>${l[1]}</span>`).join("")}</div>
-<h3>3 · Check yourself</h3>${c.quiz.map((q, i) => `<div class="q" data-q="${i}"><p>${q[0]}</p><div>${q[1].map((o, j) => `<button data-o="${j}">${o}</button>`).join("")}</div></div>`).join("")}
-<h3>4 · Listen to the song</h3><p><b>${c.song[0]}</b>, ${c.song[1]}</p>
-<h3>5 · Your mission</h3><div class="ms"><h3>Send a voice note (20 seconds)</h3><p>${c.mission}</p><ul>${c.frame.map(f => `<li>${f}</li>`).join("")}</ul><button class="go" id="md">Listen to an example</button><p>Record it in the WhatsApp group. You can read, and mistakes are OK.</p></div>`;
-  $("md").onclick = () => say(c.model);
+/* hoja de un nivel */
+function nivel(n) {
+  const c = cls(n), nx = next();
+  if (!c.words) return hoja(c.t, `Class ${n}`, `<p>Mor is building this level. It opens before class ${n}.</p>`), salir();
+  if (n > nx) return hoja("Locked level", `Class ${n} · ${c.t}`, `<p>Get the stamp of class ${n - 1} to open it. Mor gives you the code at the end of the class.</p>`), salir();
+  const ok = k => !!D.done[k + n], drama = ok("m") && ok("b");
+  const bt = (k, i, col, t, s, off) => `<button data-a="${k}" ${off ? "disabled" : ""}><span class="ic" style="background:${col}">${ico(off ? I.lock : i)}</span><span><b>${t}</b><small>${s}</small></span>${ok(k) ? '<span class="ok">Done ✓</span>' : ""}</button>`;
+  hoja(c.t, `Class ${n}`, `<div class="ac">${bt("m", I.pair, "#17805f", "Word match", "Find the pairs · 20 XP")}${voz ? bt("l", I.ear, "#2f6fd0", "Good ears", "Listen and choose · 20 XP") : ""}${bt("b", I.boss, "#c4483f", "Boss fight", "3 hearts. Don't lose them! · 30 XP")}${bt("e", I.film, "#8c2554", `Episode ${n}: ${c.drama.t}`, drama ? "Mini drama · you choose the ending" : "Finish Word match and Boss fight to open", !drama)}${c.mission ? bt("v", I.mic, "#b06a00", "Voice mission", "Win 3 Mor Dollars · 20 XP") : ""}</div>${c.look ? `<details class="tip"><summary>Help: look at the pattern</summary><div class="lk">${c.look.map(l => `<span>${l[0]}</span><span>${l[1]}</span>`).join("")}</div></details>` : ""}${c.song ? `<p style="margin-top:10px">Song of the class: <b>${c.song[0]}</b>, ${c.song[1]}</p>` : ""}`);
+  salir(); ov.querySelector(".ac").onclick = e => { const b = e.target.closest("[data-a]"); if (b) ({ m: parejas, l: oido, b: jefe, e: drama_, v: mision })[b.dataset.a](n); };
 }
-$("pick").onclick = e => { const b = e.target.closest("button"); if (b) lesson(+b.dataset.n); };
-$("les").onclick = e => {
-  const c = CLASES.find(c => c.n === cur), w = e.target.closest("[data-w]"), o = e.target.closest("[data-o]");
-  if (w) {
-    const [en, es] = c.words[w.dataset.w], v = w.classList.contains("en") && !w.classList.contains("es");
-    w.classList.add("en"); w.classList.toggle("es", v);
-    w.innerHTML = v ? `${es}<small>${en}</small>` : en; if (!v) say(en);
-  } else if (o) {
-    const q = o.closest(".q"), ok = c.quiz[q.dataset.q][2];
-    q.querySelectorAll("button").forEach(b => b.classList.remove("no"));
-    o.classList.add(+o.dataset.o === ok ? "si" : "no");
-    if (+o.dataset.o === ok) q.querySelectorAll("button").forEach(b => b.disabled = true);
-  }
-};
-function view(v) {
-  $("pass").hidden = v !== "pass"; $("study").hidden = v !== "study";
-  $("ttl").textContent = v === "pass" ? "My passport" : "Get ready";
-  document.querySelectorAll("nav button").forEach(b => b.dataset.v === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-  scrollTo(0, 0);
+const juego = (h, c = "") => { abrir(`<div class="gm">${h}</div>`, "full " + c); };
+const barra = x => `<div class="gt"><button class="x" aria-label="Exit">✕</button><div class="xp"><i style="width:0"></i></div>${x || ""}</div>`;
+const pon = p => { const b = ov.querySelector(".gt .xp i"); if (b) b.style.width = p * 100 + "%"; };
+function premio(n, k, pts, t, p) {
+  const r = gana(k + n, pts); win();
+  juego(`<div class="end"><div style="width:130px">${avatar(D.av)}</div><h2>${t}</h2><p>${p}</p><div class="gain">+${r.p} XP</div>${r.sube ? `<p>New level: <b>${LV[lvl()][1]}</b>!</p>` : ""}<button class="btn y big">Continue</button></div>`);
+  ov.querySelector(".btn").onclick = () => nivel(n); confeti();
 }
-document.querySelector("nav").onclick = e => { const b = e.target.closest("button"); if (b) view(b.dataset.v); };
-const next = [1,2,3,4,5,6,7,8].find(i => !has("s" + i)) || 8;
-lesson((CLASES.find(c => c.n >= next) || CLASES[CLASES.length - 1]).n);
-draw(); view("pass");
+/* 1. parejas */
+function parejas(n) {
+  const w = mix(cls(n).words); let r = 0, sel = null, ok = 0, err = 0;
+  juego(barra() + `<h2>Word match</h2><p>Tap the English word and its pair.</p><div class="mt"></div><div class="fb" role="status"></div>`); salir(() => nivel(n));
+  const mt = ov.querySelector(".mt"), fb = ov.querySelector(".fb");
+  const ronda = () => { ok = 0; sel = null; const g = w.slice(r * 4, r * 4 + 4), a = mix(g), b = mix(g); mt.innerHTML = a.map((x, i) => `<button class="cd" data-w="${w.indexOf(x)}" data-l="en">${x[0]}</button><button class="cd" data-w="${w.indexOf(b[i])}" data-l="es">${b[i][1]}</button>`).join(""); };
+  mt.onclick = e => {
+    const c = e.target.closest(".cd"); if (!c || c.disabled || c === sel) return;
+    if (c.dataset.l === "en") say(c.textContent);
+    if (!sel || sel.dataset.l === c.dataset.l) { if (sel) sel.classList.remove("sel"); sel = c; c.classList.add("sel"); return; }
+    const p = sel; sel = null; p.classList.remove("sel");
+    if (p.dataset.w === c.dataset.w) { good(); ok++; [p, c].forEach(x => { x.classList.add("ok"); x.disabled = true; }); fb.textContent = ["Nice!", "Great!", "Perfect!", "You're on fire!"][ok - 1]; pon((r * 4 + ok) / w.length); if (ok === 4) setTimeout(() => { if (!mt.isConnected) return; if (++r * 4 < w.length) { fb.textContent = "Round " + (r + 1); ronda(); } else premio(n, "m", 20, "All pairs found!", err ? "Play again and try with no mistakes." : "No mistakes. Amazing!"); }, 550); }
+    else { bad(); err++; fb.textContent = "Not a pair. Try again."; [p, c].forEach(x => { x.classList.add("bad"); setTimeout(() => x.classList.remove("bad"), 420); }); }
+  };
+  ronda();
+}
+/* 2. oído */
+function oido(n) {
+  const W = cls(n).words, q = mix(W).slice(0, 6); let i = 0;
+  juego(barra() + `<h2>Good ears</h2><p>Listen. What does it mean?</p><div class="qq"><button class="spk" aria-label="Listen again">${ico(I.ear)}</button><div class="op mt" style="margin:0"></div></div><div class="fb" role="status"></div>`); salir(() => nivel(n));
+  const op = ov.querySelector(".op"), fb = ov.querySelector(".fb");
+  const pide = () => { const w = q[i]; op.innerHTML = mix([w, ...mix(W.filter(x => x !== w)).slice(0, 3)]).map(x => `<button class="cd" data-k="${x === w ? 1 : 0}">${x[1]}</button>`).join(""); say(w[0]); };
+  ov.querySelector(".spk").onclick = () => say(q[i][0]);
+  op.onclick = e => { const c = e.target.closest(".cd"); if (!c || op.dataset.w) return; if (c.dataset.k === "0") { bad(); c.classList.add("bad"); c.disabled = true; fb.textContent = "Listen again."; say(q[i][0]); return; }
+    good(); c.classList.add("ok"); fb.textContent = q[i][0]; op.dataset.w = 1; pon((i + 1) / q.length); setTimeout(() => { if (!op.isConnected) return; delete op.dataset.w; fb.textContent = ""; if (++i < q.length) pide(); else premio(n, "l", 20, "Super ears!", "You understand English with no text."); }, 800); };
+  pide();
+}
+/* 3. jefe */
+function jefe(n) {
+  const c = cls(n), v = mix(c.words).slice(0, 3).map(w => { const o = mix([w, ...mix(c.words.filter(x => x !== w)).slice(0, 2)]); return [`“${w[1]}” in English`, o.map(x => x[0]), o.indexOf(w)]; });
+  const Q = mix([...c.quiz, ...v]); let i = 0, hp = 3;
+  juego(barra('<div class="hp"></div>') + `<h2>Boss fight</h2><p>Answer to attack. A mistake costs one heart.</p><div class="qq"><div class="s"></div><div class="op"></div></div><div class="fb" role="status"></div>`); salir(() => nivel(n));
+  const op = ov.querySelector(".op"), fb = ov.querySelector(".fb"), H = ov.querySelector(".hp");
+  const vida = () => { H.setAttribute("aria-label", hp + " hearts"); H.innerHTML = [0, 1, 2].map(k => `<svg viewBox="0 0 24 24" fill="${k < hp ? "#ff6b6b" : "none"}" stroke="#ff6b6b" stroke-width="2">${I.heart}</svg>`).join(""); };
+  const pide = () => { ov.querySelector(".s").textContent = Q[i][0]; op.innerHTML = Q[i][1].map((o, j) => `<button class="cd" data-j="${j}">${o}</button>`).join(""); };
+  op.onclick = e => { const b = e.target.closest(".cd"); if (!b || op.dataset.w) return; const si = +b.dataset.j === Q[i][2]; op.dataset.w = 1;
+    b.classList.add(si ? "ok" : "bad"); if (si) { good(); fb.textContent = ["Hit!", "Boom!", "Critical hit!"][i % 3]; } else { bad(); hp--; vida(); op.children[Q[i][2]].classList.add("ok"); fb.textContent = "The answer is “" + Q[i][1][Q[i][2]] + "”."; }
+    pon((i + 1) / Q.length);
+    setTimeout(() => { if (!op.isConnected) return; delete op.dataset.w; fb.textContent = "";
+      if (!hp) { juego(`<div class="end"><div style="width:110px;opacity:.6">${avatar(D.av)}</div><h2>The boss wins… today</h2><p>You got ${i - 2} right. Try again!</p><button class="btn y big" id="r1">Try again</button><button class="btn w big" id="r2">Practise the words first</button></div>`); $("r1").onclick = () => jefe(n); $("r2").onclick = () => parejas(n); return; }
+      if (++i < Q.length) pide(); else premio(n, "b", 30, "Boss defeated!", hp === 3 ? "And you have all your hearts!" : "You finished with " + hp + (hp > 1 ? " hearts." : " heart.")); }, si ? 750 : 1900); };
+  vida(); pide();
+}
+/* 4. mini drama */
+function drama_(n) {
+  const d = cls(n).drama; let i = 0;
+  juego(`<div class="gt"><button class="x" aria-label="Exit">✕</button><span class="ep">Episode ${n}</span></div><h2>${d.t}</h2><div class="ch" aria-live="polite"></div><div class="ft"><button class="btn y big">Next</button></div>`, "dr"); salir(() => nivel(n));
+  const ch = ov.querySelector(".ch"), ft = ov.querySelector(".ft"), der = d.l.find(x => x[0])[0];
+  const linea = ([q, t]) => { ch.insertAdjacentHTML("beforeend", `<div class="bb ${q ? (q === der ? "" : "r") : "n"}">${q ? `<small>${q}</small>` : ""}${t}</div>`); beep([q ? 420 : 200], .05, "sine"); ov.scrollTop = ov.scrollHeight; };
+  const sigue = () => { if (i < d.l.length) { linea(d.l[i++]); if (i === d.l.length) elige(); } };
+  const elige = () => { ft.innerHTML = `<p style="font:600 20px Fredoka,sans-serif;margin-bottom:12px">${d.q}</p><div class="op">${d.o.map((o, j) => `<button class="btn ${j ? "w" : "y"}" data-j="${j}">${o[0]}</button>`).join("")}</div>`; ov.scrollTop = ov.scrollHeight;
+    ft.querySelector(".op").onclick = e => { const b = e.target.closest("[data-j]"); if (!b) return; const L = d.o[b.dataset.j][1]; linea(L[0]); ft.innerHTML = ""; setTimeout(() => { if (!ch.isConnected) return; linea(L[1]); ft.innerHTML = `<p class="ep" style="text-align:center;margin-bottom:12px">To be continued in class ${n + 1}…</p><button class="btn y big">Finish</button>`; ov.scrollTop = ov.scrollHeight; ft.querySelector(".btn").onclick = () => { gana("e" + n, 10); nivel(n); }; }, 900); }; };
+  ft.querySelector(".btn").onclick = sigue; sigue();
+}
+/* 5. misión de voz: arma su texto, lo ensaya y lo graba en WhatsApp */
+const gen = (f, g) => g ? f.replace("His / Her", g === "m" ? "His" : "Her").replace("He / She", g === "m" ? "He" : "She") : f;
+function mision(n) {
+  const c = cls(n), g = D.mis[n] || [], sx = c.frame.some(f => f.includes(" / "));
+  hoja("Voice mission", c.mission, `${sx ? `<div class="sg" role="group" aria-label="Who is it?">${[["m", "He · a man"], ["f", "She · a woman"]].map(o => `<button data-g="${o[0]}" aria-pressed="${g[9] === o[0]}">${o[1]}</button>`).join("")}</div>` : ""}<div class="fl">${c.frame.map((f, i) => `<label><span>${gen(f, g[9]).replace("______.", "…")}</span><input data-i="${i}" maxlength="50" autocomplete="off" placeholder="Your words" value="${esc(g[i] || "")}"></label>`).join("")}</div><p class="er" role="status"></p><button class="btn y big">Practise my text</button>`);
+  salir(() => nivel(n));
+  ov.querySelector(".fl").oninput = () => { const s = (D.mis[n] || [])[9]; D.mis[n] = [...ov.querySelectorAll(".fl input")].map(x => x.value.trim()); if (s) D.mis[n][9] = s; save(); };
+  if (sx) ov.querySelector(".sg").onclick = e => { const b = e.target.closest("button"); if (!b) return; D.mis[n] = D.mis[n] || []; D.mis[n][9] = b.dataset.g; save(); ov.querySelectorAll(".sg button").forEach(x => x.setAttribute("aria-pressed", x === b)); ov.querySelectorAll(".fl span").forEach((x, i) => x.textContent = gen(c.frame[i], b.dataset.g).replace("______.", "…")); };
+  ov.querySelector(".btn").onclick = () => { const t = D.mis[n] || []; if (sx && !t[9]) { ov.querySelector(".er").textContent = "Choose he or she first."; return; } if (c.frame.some((_, i) => !t[i])) { ov.querySelector(".er").textContent = "Complete all the sentences first."; return; } ensaya(n, c.frame.map((f, i) => gen(f, t[9]).replace("______", t[i].replace(/\.+$/, "")))); };
+}
+function ensaya(n, L) {
+  hoja("Your 20 seconds", "Read it aloud. Then record it.", `<div class="say">${L.map(esc).join("<br>")}</div><div class="clk" role="timer">20</div><div class="op"><button class="btn w big" id="t1">Start the timer</button><button class="btn y big" id="t2">I sent my voice note!</button></div><p style="margin-top:16px;color:var(--mu)">Open the WhatsApp group, hold the microphone and read your text. Mistakes are OK!</p>`);
+  salir(() => { clearInterval(fin); mision(n); });
+  $("t1").onclick = () => { clearInterval(fin); let s = 20; const k = ov.querySelector(".clk"); k.textContent = s; fin = setInterval(() => { k.textContent = --s; if (s <= 0) { clearInterval(fin); k.textContent = "Time!"; win(); } }, 1000); };
+  $("t2").onclick = () => { clearInterval(fin); premio(n, "v", 20, "Mission sent!", "Mor gives you 3 Mor Dollars in class."); };
+}
+/* códigos */
+const huella = t => { let x = 2166136261; for (const c of new TextEncoder().encode(t)) x = Math.imul(x ^ c, 16777619) >>> 0; return x; };
+function codigo() {
+  hoja("Secret code", "Mor gives you a code at the end of the class.", `<form><input class="in" aria-label="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE"><p class="er" role="status"></p><button class="btn y big">Unlock</button></form>`); salir();
+  const f = ov.querySelector("form"), i = f.querySelector("input"), er = f.querySelector(".er"); i.focus();
+  f.onsubmit = e => { e.preventDefault(); const c = i.value.toUpperCase().replace(/[^A-Z]/g, ""); let k = null;
+    for (const a of ["s", "t"]) for (const n of N) if (HUELLAS[huella("mor" + a + n + c)] === a + n) k = a + n;
+    if (!c) er.textContent = "Write your code first."; else if (!k) { bad(); er.textContent = "That code doesn't work. Check the letters."; } else if (has(k)) er.textContent = "You already have this one."; else {
+      const l = lvl(), s = k[0] === "s", n = +k[1]; D.got.push(k); D.xp += s ? 50 : 30; save(); draw(); win(); const todo = s && N.every(j => has("s" + j));
+      juego(`<div class="end"><div class="sv">${s ? SELLO(todo ? 9 : n, "p") : '<svg viewBox="0 0 24 24" fill="#ffc331"><path d="M12 2l2.900 6.600 7.100.6-5.400 4.700 1.600 7-6.200-3.700-6.200 3.700 1.600-7L2 9.200l7.100-.6z"/></svg>'}</div><h2>${todo ? "Mission complete!" : s ? `Class ${n} stamped!` : "Homework star!"}</h2><p>${todo ? "You have all 8 stamps." : s ? (n < 8 ? `Level ${n + 1} is open.` : "Great work!") : `Thanks for your homework of class ${n}.`}</p><div class="gain">+${s ? 50 : 30} XP</div>${lvl() > l ? `<p>New level: <b>${LV[lvl()][1]}</b>!</p>` : ""}<button class="btn y big">Continue</button></div>`);
+      ov.querySelector(".btn").onclick = () => { cerrar(); aNivel(); }; confeti(); } };
+}
+/* jugador */
+function jugador() {
+  hoja("Your player", "Choose your name and your character.", `<input class="in nm" maxlength="16" aria-label="Your name" autocomplete="off" placeholder="Your name" value="${esc(D.name)}"><div class="avs">${AV.map((a, i) => `<button class="av" data-i="${i}" aria-pressed="${i === D.av}">${avatar(i)}</button>`).join("")}</div><button class="btn y big">Ready!</button>`); salir();
+  ov.querySelector(".nm").oninput = e => { D.name = e.target.value.trim(); save(); draw(); };
+  ov.querySelector(".avs").onclick = e => { const b = e.target.closest(".av"); if (!b) return; D.av = +b.dataset.i; save(); draw(); beep([600], .06); ov.querySelectorAll(".av").forEach(x => x.setAttribute("aria-pressed", x === b)); };
+  ov.querySelector(".btn").onclick = () => { cerrar(); aNivel(); };
+}
+/* tarjeta para compartir */
+const img = u => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
+async function tarjeta() {
+  const s = N.filter(n => has("s" + n)).length, t = N.filter(n => has("t" + n)).length, w = N.reduce((a, n) => a + (D.done["m" + n] ? cls(n).words.length : 0), 0);
+  hoja("My passport", "Show it to your family.", `<img id="shImg" alt="${s} of 8 stamps, ${t} homework stars and ${w} words learned" width="1080" height="1350"><button class="btn y big" disabled>Share it</button>`); salir();
+  try {
+    const [T, L, A] = await Promise.all([img("sellos.png"), img("logo-blanco.svg"), img("data:image/svg+xml," + encodeURIComponent(avatar(D.av).replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"'))), document.fonts.load("600 40px Fredoka"), document.fonts.load("800 30px Nunito")]);
+    const c = document.createElement("canvas"); c.width = 1080; c.height = 1350; const x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 1350); g.addColorStop(0, "#16616a"); g.addColorStop(1, "#0b2c33"); x.fillStyle = g; x.fillRect(0, 0, 1080, 1350);
+    const F = (z, r = 600) => `${r} ${z}px Fredoka,sans-serif`, tx = (q, X, Y, f, k, al = "left", m) => { x.font = f; x.fillStyle = k; x.textAlign = al; x.fillText(q, X, Y, m); };
+    x.fillStyle = "#fff"; x.fillRect(60, 60, 220, 220); x.imageSmoothingEnabled = false; x.drawImage(A, 78, 78, 184, 184); x.imageSmoothingEnabled = true;
+    tx("ENGLISH PASSPORT", 316, 116, F(36), "#ffc331"); tx(D.name || "Player 1", 316, 196, F(76), "#fff", "left", 700); tx(`${LV[lvl()][1]} · ${D.xp} XP`, 316, 254, F(38), "#c4e6e2");
+    N.forEach((n, i) => { const X = 60 + i % 4 * 245, Y = 340 + (i / 4 | 0) * 250; if (has("s" + n)) x.drawImage(T, i * 360, 0, 360, 360, X, Y, 225, 225); else { x.setLineDash([16, 13]); x.lineWidth = 6; x.strokeStyle = "#5f969a"; x.beginPath(); x.arc(X + 112, Y + 112, 104, 0, 7); x.stroke(); x.setLineDash([]); tx(n, X + 112, Y + 136, F(68), "#5f969a", "center"); } });
+    [[s + "/8", "stamps"], [t, t === 1 ? "homework star" : "homework stars"], [w, "words learned"]].forEach(([a, b], i) => { const X = 60 + i * 326; x.fillStyle = "#ffffff1c"; x.fillRect(X, 880, 308, 200); tx(a, X + 154, 980, F(88), "#ffc331", "center"); tx(b, X + 154, 1044, F(34, 500), "#fff", "center", 290); });
+    x.drawImage(L, 340, 1140, 400, 400 * L.height / L.width);
+    const b = await new Promise(r => c.toBlob(r, "image/png")), f = new File([b], "my-english-passport.png", { type: "image/png" }), u = URL.createObjectURL(b);
+    if (!$("shImg")) return; $("shImg").src = u; const bt = ov.querySelector(".btn"), pu = navigator.canShare && navigator.canShare({ files: [f] }); bt.disabled = false; bt.textContent = pu ? "Share it" : "Download it";
+    bt.onclick = () => { if (pu) navigator.share({ files: [f] }).catch(() => {}); else { const a = document.createElement("a"); a.href = u; a.download = f.name; a.click(); } };
+  } catch (e) { const p = ov.querySelector(".hd p"); if (p) p.textContent = "I can't make the picture now. Take a screenshot of your map."; }
+}
+const aNivel = () => { const b = document.querySelector(".nd.now"); if (b) b.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" }); };
+const con = f => e => { volver = e.currentTarget; f(e); };
+$("map").onclick = e => { const b = e.target.closest(".nd"); if (b) { volver = null; beep([500], .05); nivel(+b.dataset.n); } };
+$("bCode").onclick = con(codigo); $("bShare").onclick = con(tarjeta); $("me").onclick = con(jugador); $("hn").onclick = jugador;
+$("snd").onclick = () => { D.mute = !D.mute; save(); draw(); good(); };
+draw(); if (!D.name) jugador(); else aNivel();
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

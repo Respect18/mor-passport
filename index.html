@@ -5,28 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0E7C6B">
+<meta name="theme-color" content="#0b2c33">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="English Mor">
 <title>English with Mor</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header><div><small>REPUBLIC OF ENGLISH</small><h1 id="ttl">My passport</h1></div><img src="logo-blanco.svg" alt="English with Mor"></header>
-<main>
-<section id="pass">
- <div class="who"><label for="nm">Name</label><input id="nm" maxlength="24" autocomplete="off" placeholder="Write your name"></div>
- <div class="bar" aria-hidden="true"><i id="pb"></i></div><p id="cnt" aria-live="polite"></p>
- <form id="cf"><label for="cd">Secret code <span>Mor gives you a code at the end of the class.</span></label><div><input id="cd" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE"><button>Stamp it!</button></div><p id="cm" role="status"></p></form>
- <div id="grid"></div>
-</section>
-<section id="study" hidden><div class="pick" id="pick" role="group" aria-label="Class"></div><div id="les"></div></section>
-</main>
-<nav><button data-v="pass"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10.500" r="3.500"/><path d="M9 17.500h6"/></svg>Passport</button><button data-v="study"><svg viewBox="0 0 24 24"><path d="M4 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-5a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h5z"/></svg>Study</button></nav>
-<div id="pop" hidden role="dialog" aria-modal="true" aria-labelledby="popT"><div><div id="popS"></div><h2 id="popT"></h2><p id="popP"></p><button id="popB">Great!</button></div></div>
+<header id="top">
+ <button id="me" aria-label="Change your player"></button>
+ <div class="id"><b id="hn"></b><div class="xp"><i id="xb"></i></div><small id="lv"></small></div>
+ <button id="snd" class="rnd"></button>
+</header>
+<main id="map"></main>
+<nav>
+ <button id="bCode" class="btn y">I have a code</button>
+ <button id="bShare" class="btn w">My passport</button>
+</nav>
+<div id="ov" hidden></div>
+<canvas id="fx" aria-hidden="true"></canvas>
 <script src="sellos.js"></script><script src="codigos.js"></script><script src="clases.js"></script><script src="app.js"></script>
 </body>
 </html>
